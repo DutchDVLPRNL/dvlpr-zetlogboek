@@ -3,8 +3,8 @@
 import { compact, normaliseer, voegDrie, zelfde } from './logic.js';
 import { bewaarBasis, laad, leesBasis, vasteIds, wisBasis } from './opslag.js';
 
-// false: het inlogblok is alleen te zien na het openen van #/proef. Zet op true om het voor iedereen te tonen.
-export const LOGIN_OPEN = false;
+// true: iedereen ziet het inlogblok. Op false is het alleen te zien na het openen van #/proef.
+export const LOGIN_OPEN = true;
 
 const ADRES = 'https://logboek.dvlprcoffee.nl/';
 const CLIENT = '56e33560-e8f8-4db6-88e3-7df889a324a2'; // openbaar, geen geheim
