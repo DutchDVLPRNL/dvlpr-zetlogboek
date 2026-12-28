@@ -1,9 +1,10 @@
 import { APPARATUUR, KOFFIES, METHODES } from './koffies.js';
 import {
-  LIMIETEN, advies, dagSleutel, dagenSindsBranden, diff, getal, normaliseer, parseGetal, parseTijd,
+  LIMIETEN, advies, dagSleutel, dagenSindsBranden, diff, getal, legeStaat, normaliseer, parseGetal, parseTijd,
   ratio, releaseSleutel, tijd, velden, voegSamen, vorigeZetting,
 } from './logic.js';
-import { bewaar, bijWijzigingElders, laad, nieuwId, vasteIds } from './opslag.js';
+import { LOGIN_OPEN, kanInloggen, login, loguit, rondLoginAf, sessie, synchroniseer, wisUitAccount } from './account.js';
+import { bewaar, bijWijzigingElders, laad, nieuwId, vasteIds, wisBasis } from './opslag.js';
 
 const scherm = document.getElementById('scherm');
 const melding = document.getElementById('melding');
@@ -52,7 +53,86 @@ function wijzig(fn) {
     return false;
   }
   staat = kopie;
+  planSync();
   return true;
+}
+
+/* ---------- Account ---------- */
+
+const PROEF = 'dvlpr-zetlogboek-proef';
+const FOUTEN = {
+  offline: 'Je bent offline. Je logboek wordt bijgewerkt zodra er weer verbinding is.',
+  verlopen: 'Je bent uitgelogd. Log opnieuw in om je logboek bij te werken.',
+  vol: 'Je logboek past niet meer in je account. Nieuwe zettingen staan alleen op dit toestel. Bewaar een back-up.',
+  nieuwer: 'Je account bevat gegevens uit een nieuwere versie. Sluit het logboek en open het opnieuw.',
+  gewist: 'Je logboek is op een ander toestel uit je account verwijderd. Hier staat het er nog.',
+  ander: 'Het logboek op dit toestel hoort bij een ander account.',
+  toestel: 'Opslaan lukt niet. De opslag van je browser is vol of staat uit.',
+  mislukt: 'Bijwerken lukt nu niet. Je logboek staat nog op dit toestel. Probeer het later opnieuw.',
+};
+let sync = { bezig: false, fout: null, tijd: null };
+let syncKlok;
+let syncNogEens = false;
+
+function toonAccount() {
+  if (LOGIN_OPEN || sessie()) return true;
+  try { return localStorage.getItem(PROEF) === '1'; } catch { return false; }
+}
+
+// Ververst het scherm, tenzij er een formulier open staat.
+function ververs() {
+  if (!scherm.querySelector('form')) toon();
+}
+
+function planSync() {
+  if (!sessie() || sessie().verlopen) return;
+  clearTimeout(syncKlok);
+  syncKlok = setTimeout(doeSync, 1500);
+}
+
+async function doeSync() {
+  clearTimeout(syncKlok);
+  if (!sessie()) return;
+  if (sync.bezig) { syncNogEens = true; return; }
+  sync = { ...sync, bezig: true };
+  if (document.getElementById('sync-status')) document.getElementById('sync-status').textContent = syncTekst();
+  let fout = null;
+  try {
+    await synchroniseer((nieuw) => { if (!bewaar(nieuw)) return false; staat = nieuw; return true; });
+  } catch (e) {
+    fout = e.soort || 'mislukt';
+    if (fout === 'mislukt') console.warn('Synchroniseren mislukt:', e.message);
+  }
+  sync = { bezig: false, fout, tijd: fout ? sync.tijd : Date.now() };
+  ververs();
+  if (fout === 'gewist') meld(FOUTEN.gewist);
+  if (syncNogEens) { syncNogEens = false; planSync(); }
+}
+
+function syncTekst() {
+  if (sync.bezig) return 'Bezig met bijwerken.';
+  if (sync.fout) return FOUTEN[sync.fout];
+  return sync.tijd ? `Bijgewerkt om ${klok(sync.tijd)}.` : 'Nog niet bijgewerkt.';
+}
+
+function accountBlok() {
+  if (!toonAccount()) return '';
+  const s = sessie();
+  const inloggen = h`<button type="button" class="btn btn-primary" data-doe="login"${!kanInloggen() && h` disabled`}>Inloggen</button>`;
+  if (!s || s.verlopen) {
+    return h`<section class="stapel"><h2 class="h3">Je account</h2>
+      <p>${s ? FOUTEN.verlopen : 'Log in met je account van de webshop. Dan staat je logboek ook in je account en op je andere toestellen. Zonder account werkt alles gewoon door.'}</p>
+      <div class="acties">${inloggen}${s && h`<button type="button" class="btn btn-ghost" data-doe="loguit">Uitloggen</button>`}</div>
+      <p class="hulp">We bewaren je zettingen, koffies en apparatuur bij je klantgegevens in de webshop. Je kunt ze daar altijd weer uit verwijderen.</p></section>`;
+  }
+  return h`<section class="stapel"><h2 class="h3">Je account</h2>
+    <p>Ingelogd${s.email && ` als ${s.email}`}.</p>
+    <p class="hulp" id="sync-status" role="status">${syncTekst()}</p>
+    <div class="acties">${sync.fout === 'ander'
+      ? h`<button type="button" class="btn btn-primary" data-doe="account-vervang">Logboek van dit account openen</button>`
+      : h`<button type="button" class="btn btn-primary" data-doe="synchroniseer">Nu bijwerken</button>`}
+      <button type="button" class="btn btn-ghost" data-doe="loguit">Uitloggen</button>
+      ${sync.fout !== 'ander' && h`<button type="button" class="btn btn-ghost" data-doe="account-wis">Uit account verwijderen</button>`}</div></section>`;
 }
 
 /* ---------- Concept: het formulier overleeft wisselen van scherm ---------- */
@@ -326,12 +406,14 @@ function schermKoffie(k) {
 
 function schermBackup() {
   const n = staat.shots.length;
+  const inAccount = sessie() && !sessie().verlopen && sync.tijd;
   return h`<h1 class="h2" tabindex="-1">Meer</h1>
-    <section class="stapel"><h2 class="h3">Je apparatuur</h2>
+    ${accountBlok()}
+    <section class="${toonAccount() ? 'blok' : 'stapel'}"><h2 class="h3">Je apparatuur</h2>
       <p>${['machine', 'molen'].flatMap(actief).map((a) => a.naam).join(', ') || 'Nog geen koffiemachine of koffiemolen ingesteld.'}</p>
-      <a class="btn btn-ghost" href="#/apparatuur">Machine en molen beheren</a></section>
+      <a class="btn btn-ghost naar-apparatuur" href="#/apparatuur">Machine en molen beheren</a></section>
     <section class="blok"><h2 class="h3">Back-up</h2>
-    <p>Je logboek staat alleen op dit toestel. Wis je je browsergegevens, dan is het weg. Bewaar daarom af en toe een back-up.</p>
+    <p>${inAccount ? 'Je logboek staat op dit toestel en in je account. Een back-up is een extra kopie in een bestand.' : 'Je logboek staat alleen op dit toestel. Wis je je browsergegevens, dan is het weg. Bewaar daarom af en toe een back-up.'}</p>
     <div class="acties"><button type="button" class="btn btn-primary" data-doe="exporteer"${n === 0 && !staat.koffies.length && !staat.apparaten.length && h` disabled`}>Back-up opslaan</button>
       <label class="btn btn-ghost bestand">Back-up terugzetten<input type="file" id="importeer" accept=".json,application/json"></label></div>
     <p class="hulp">${n} ${n === 1 ? 'zetting' : 'zettingen'} in je logboek. Terugzetten voegt toe wat ontbreekt en laat de rest staan.</p></section>
@@ -357,6 +439,11 @@ function toon() {
     else if (k) { concept.waarden.koffie = id; vulVoorin(concept); }
     bewaarConcept();
     location.replace('#/nieuw');
+    return;
+  }
+  if (pad === 'proef') { // toont het inlogblok zolang LOGIN_OPEN uit staat
+    try { localStorage.setItem(PROEF, '1'); } catch { /* geen opslag beschikbaar */ }
+    location.replace('#/backup');
     return;
   }
   const [menu, inhoud] = {
@@ -574,6 +661,29 @@ const acties = {
       doe: () => { wijzig((st) => { st.apparaten = [...st.apparaten.filter((x) => x.id !== id), a]; }); toon(); },
     });
   },
+  login() { login().catch(() => meld('Inloggen lukt niet. Probeer het later opnieuw.')); },
+  synchroniseer() { doeSync(); },
+  async loguit() {
+    if (sync.fout !== 'ander') await doeSync();
+    sync = { bezig: false, fout: null, tijd: null };
+    if (!loguit()) { toon(); meld('Je bent uitgelogd. Je logboek staat nog op dit toestel.'); }
+  },
+  async 'account-wis'() {
+    if (!confirm('Je logboek uit je account verwijderen? Op dit toestel blijft het staan. Daarna word je uitgelogd.')) return;
+    clearTimeout(syncKlok);
+    if (sync.bezig) { meld('Je logboek wordt nog bijgewerkt. Probeer het zo opnieuw.'); return; }
+    try { await wisUitAccount(); } catch (e) { meld(FOUTEN[e.soort] || FOUTEN.mislukt); return; }
+    sync = { bezig: false, fout: null, tijd: null };
+    if (!loguit()) { toon(); meld('Je logboek is uit je account verwijderd.'); }
+  },
+  async 'account-vervang'() {
+    if (!confirm('Het logboek op dit toestel vervangen door dat van dit account? Maak eerst een back-up als je het wilt bewaren.')) return;
+    if (!bewaar(legeStaat())) { meld(FOUTEN.toestel); return; }
+    wisBasis();
+    staat = laad();
+    wisConcept();
+    await doeSync();
+  },
   async exporteer() {
     const naam = `dvlpr-zetlogboek-${dagSleutel(Date.now())}.json`;
     const bestand = new File([JSON.stringify(staat, null, 2)], naam, { type: 'application/json' });
@@ -666,5 +776,15 @@ addEventListener('hashchange', toon);
 // Een ander tabblad wijzigde het logboek: neem dat over, maar gooi geen half ingevuld formulier weg.
 bijWijzigingElders(() => { staat = laad(); if (!formulier() && !scherm.querySelector('form')) toon(); });
 
+addEventListener('online', planSync);
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && Date.now() - (sync.tijd || 0) > 60000) planSync();
+});
+
 toon();
+rondLoginAf().then((gelukt) => {
+  if (gelukt !== null) toon();
+  if (gelukt === false) meld('Inloggen is niet gelukt. Probeer het opnieuw.');
+  if (sessie() && !sessie().verlopen) doeSync();
+});
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});

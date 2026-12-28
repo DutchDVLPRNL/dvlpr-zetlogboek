@@ -177,3 +177,57 @@ export function voegSamen(nu, extra) {
   }
   return { staat, nieuw };
 }
+
+/* ---------- Bewaren bij het account ---------- */
+
+// Zonder lege velden, want per account past er maar 128 KB. normaliseer() vult ze weer aan.
+export function compact(staat) {
+  const kaal = (o) => Object.fromEntries(Object.entries(o).filter(([k, v]) => v != null && v !== '' && v !== false && !(k === 'gewijzigd' && v === o.moment)));
+  return { ...staat, shots: staat.shots.map(kaal), koffies: staat.koffies.map(kaal), apparaten: staat.apparaten.map(kaal) };
+}
+
+const LIJSTEN = ['shots', 'koffies', 'apparaten'];
+const opId = (lijst) => Object.fromEntries(lijst.map((x) => [x.id, x]));
+const gelijk = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+// Zelfde inhoud, los van de volgorde. Verwacht genormaliseerde staten.
+export function zelfde(a, b) {
+  const kern = (st) => [...LIJSTEN.map((n) => opId(st[n])), st.branddata, st.releases].map((o) => Object.entries(o).sort(([x], [y]) => (x < y ? -1 : 1)));
+  return gelijk(kern(a), kern(b));
+}
+
+// Voegt twee toestellen samen op basis van wat ze het laatst gemeen hadden. Zo verdwijnt wat ergens
+// gewist is, en blijft wat ergens nieuw is. Wijzigden beide hetzelfde, dan wint de laatste zetting.
+// Is het op de ene plek gewist en op de andere gewijzigd, dan blijft het staan.
+export function voegDrie(basis, hier, daar) {
+  const oud = basis || legeStaat();
+  const kies = (b, h, d) => {
+    if (gelijk(h, d) || gelijk(d, b)) return h;
+    if (gelijk(h, b)) return d;
+    if (h === undefined || d === undefined) return h ?? d;
+    return d.gewijzigd > h.gewijzigd ? d : h;
+  };
+  const meng = (b, h, d) => {
+    const uit = {};
+    for (const k of new Set([...Object.keys(h), ...Object.keys(d)])) {
+      const v = kies(b[k], h[k], d[k]);
+      if (v !== undefined) uit[k] = v;
+    }
+    return uit;
+  };
+  const uit = { versie: 1 };
+  for (const n of LIJSTEN) uit[n] = Object.values(meng(opId(oud[n]), opId(hier[n]), opId(daar[n])));
+  for (const n of ['branddata', 'releases']) uit[n] = meng(oud[n], hier[n], daar[n]);
+  // Een zetting mag niet verdwijnen omdat de koffie of molen op een ander toestel gewist is.
+  const terug = (lijst, id) => {
+    if (!id || uit[lijst].some((x) => x.id === id)) return;
+    const x = [hier, daar, oud].flatMap((st) => st[lijst]).find((y) => y.id === id);
+    if (x) uit[lijst].push(x);
+  };
+  for (const s of uit.shots) { terug('koffies', s.koffie); terug('apparaten', s.machine); terug('apparaten', s.molen); }
+  const shots = opId(uit.shots);
+  for (const [sleutel, id] of Object.entries(uit.releases)) {
+    if (!shots[id] || releaseSleutel(shots[id]) !== sleutel) delete uit.releases[sleutel];
+  }
+  return uit;
+}
