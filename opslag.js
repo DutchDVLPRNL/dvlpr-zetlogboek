@@ -30,11 +30,11 @@ export function bewaar(staat) {
   }
 }
 
-// De basis: het logboek zoals toestel en account het laatst gemeen hadden, en van welke klant.
+// De basis: het logboek zoals toestel en account het laatst gemeen hadden, van welke klant en van wanneer.
 export function leesBasis() {
   try {
     const b = JSON.parse(localStorage.getItem(BASIS));
-    return b ? { klant: b.klant, staat: normaliseer(b.staat, vasteIds) } : null;
+    return b ? { ...b, staat: normaliseer(b.staat, vasteIds) } : null;
   } catch {
     return null;
   }

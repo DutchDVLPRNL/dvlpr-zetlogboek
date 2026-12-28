@@ -16,7 +16,7 @@ const MAX_BYTES = 128 * 1024; // grens van Shopify voor een json-veld
 const SESSIE = 'dvlpr-zetlogboek-account';
 const LOGIN = 'dvlpr-zetlogboek-login';
 
-// soort: offline, verlopen, vol, nieuwer, gewist, ander, toestel of mislukt
+// soort: offline, verlopen, vol, nieuwer, gewist, ander, toestel, druk of mislukt
 export class AccountFout extends Error {
   constructor(soort, detail = '') { super(`${soort} ${detail}`.trim()); this.soort = soort; }
 }
@@ -116,9 +116,9 @@ async function api(query, variables = {}, nogEens = true) {
 }
 
 const LEES = `query($namespace: String!, $key: String!) {
-  customer { id emailAddress { emailAddress } metafield(namespace: $namespace, key: $key) { value compareDigest } } }`;
+  customer { id emailAddress { emailAddress } metafield(namespace: $namespace, key: $key) { value compareDigest updatedAt } } }`;
 const SCHRIJF = `mutation($metafields: [MetafieldsSetInput!]!) {
-  metafieldsSet(metafields: $metafields) { metafields { compareDigest } userErrors { code message } } }`;
+  metafieldsSet(metafields: $metafields) { metafields { updatedAt } userErrors { code message } } }`;
 const WIS = `mutation($metafields: [MetafieldIdentifierInput!]!) {
   metafieldsDelete(metafields: $metafields) { deletedMetafields { key } userErrors { code message } } }`;
 
@@ -137,19 +137,27 @@ function leesServer(waarde) {
   return st;
 }
 
+// Vlak na een wijziging geeft Shopify soms nog heel even de oude versie terug. Die mag niets terugdraaien.
+const isVerouderd = (veld, basis) => !!basis && (veld
+  ? Date.parse(veld.updatedAt) < Date.parse(basis.op)
+  : Date.now() - basis.bewaard < 60000);
+
 // Brengt toestel en account gelijk. `pas` bewaart het resultaat op het toestel en geeft false als dat niet lukt.
 export const synchroniseer = (pas) => omBeurten(async () => {
-  for (let poging = 0; poging < 3; poging++) {
+  for (let poging = 0; poging < 4; poging++) {
+    if (poging) await new Promise((r) => setTimeout(r, poging * 1500));
     const { customer: c } = await api(LEES, VELD);
     const s = sessie(); // kan intussen uitgelogd zijn
     if (s?.access && c.emailAddress?.emailAddress) bewaarSessie({ ...s, email: c.emailAddress.emailAddress });
     const hier = normaliseer(laad(), vasteIds);
     const basis = leesBasis(); // na laad(): die gooit de basis weg als het logboek onleesbaar is
     if (basis && basis.klant !== c.id) throw new AccountFout('ander');
+    if (isVerouderd(c.metafield, basis)) continue;
     if (basis && !c.metafield) { wisBasis(); vergeetSessie(); throw new AccountFout('gewist'); }
     const daar = c.metafield ? leesServer(c.metafield.value) : null;
     const samen = daar ? voegDrie(basis?.staat, hier, daar) : hier;
     if (!daar && isLeeg(samen)) return;
+    let op = c.metafield?.updatedAt;
 
     if (!daar || !zelfde(samen, daar)) {
       const value = JSON.stringify(compact(samen));
@@ -160,16 +168,17 @@ export const synchroniseer = (pas) => omBeurten(async () => {
       const [f] = uit.userErrors;
       if (f && /STALE|DIGEST/.test(f.code)) continue; // een ander toestel was net eerder: opnieuw lezen
       if (f) throw new AccountFout('mislukt', `${f.code} ${f.message}`);
+      op = uit.metafields[0].updatedAt;
     }
 
     // Tijdens het versturen kan er iets gelogd zijn.
     const nu = normaliseer(laad(), vasteIds);
     const eind = voegDrie(hier, nu, samen);
     if (!zelfde(eind, nu) && !pas(eind)) throw new AccountFout('toestel');
-    bewaarBasis({ klant: c.id, staat: samen });
+    bewaarBasis({ klant: c.id, staat: samen, op, bewaard: Date.now() });
     return;
   }
-  throw new AccountFout('mislukt', 'steeds gewijzigd');
+  throw new AccountFout('druk');
 });
 
 // Haalt het logboek uit het account. Op dit toestel blijft het staan.

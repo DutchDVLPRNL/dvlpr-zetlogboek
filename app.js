@@ -68,6 +68,7 @@ const FOUTEN = {
   gewist: 'Je logboek is op een ander toestel uit je account verwijderd. Hier staat het er nog.',
   ander: 'Het logboek op dit toestel hoort bij een ander account.',
   toestel: 'Opslaan lukt niet. De opslag van je browser is vol of staat uit.',
+  druk: 'Je vorige wijziging wordt nog verwerkt. We proberen het zo opnieuw.',
   mislukt: 'Bijwerken lukt nu niet. Je logboek staat nog op dit toestel. Probeer het later opnieuw.',
 };
 let sync = { bezig: false, fout: null, tijd: null };
@@ -107,6 +108,7 @@ async function doeSync() {
   ververs();
   if (fout === 'gewist') meld(FOUTEN.gewist);
   if (syncNogEens) { syncNogEens = false; planSync(); }
+  if (fout === 'druk') syncKlok = setTimeout(doeSync, 30000);
 }
 
 function syncTekst() {
