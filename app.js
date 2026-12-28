@@ -394,7 +394,7 @@ function schermKoffie(k) {
     <dl class="feiten feiten-breed">
       ${(k.smaak || !eigen) && h`<div><dt>smaak</dt><dd>${k.smaak || 'Volgt nog'}</dd></div>`}
       ${!eigen && h`<div><dt>geschikt voor</dt><dd>${k.zetmethodes || 'Volgt nog'}</dd></div>
-      <div><dt>recept van de brander</dt><dd>${r ? `${r.methode}: ${getal(r.dosis)} g → ${getal(r.opbrengst)} g in ${tijd(r.tijd)}, ${getal(r.temp)} °C` : 'Volgt nog'}</dd></div>`}
+      <div><dt>recept van de brander</dt><dd>${typeof r === 'string' ? r : r ? `${r.methode}: ${getal(r.dosis)} g → ${getal(r.opbrengst)} g in ${tijd(r.tijd)}, ${getal(r.temp)} °C` : 'Volgt nog'}</dd></div>`}
     </dl>
     <div class="veld"><label for="branddatum">Branddatum van je huidige zak</label>
       <div class="invoer"><input type="date" id="branddatum" data-koffie="${k.id}" value="${branddatum}" max="${dagSleutel(Date.now())}"></div>

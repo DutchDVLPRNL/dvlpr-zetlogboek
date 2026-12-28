@@ -1,6 +1,7 @@
 // De vaste koffies van DVLPR. Coffee.
 // Erwin: vul hier 'smaak', 'zetmethodes' en 'recept' aan. Wat null is, toont de app als "volgt nog".
 // Voorbeeld recept: { methode: 'espresso', dosis: 18, opbrengst: 36, tijd: 28, temp: 93 }
+// Zonder vaste waarden mag recept ook gewone tekst zijn.
 // Adres van de webshop. 'shop' per koffie is de productpagina.
 export const SHOP = 'https://www.dvlprcoffee.nl';
 
@@ -19,7 +20,7 @@ export const KOFFIES = [
   {
     id: 'legacy', naam: 'LEGACY', land: 'India', herkomst: 'Monsooned Malabar',
     smaak: 'Krachtig en kruidig, met een zware body en een romige afdronk. Weinig zuren.', zetmethodes: 'espresso · percolator', methode: 'espresso',
-    recept: null, foto: 'img/legacy.jpg', shop: SHOP + '/products/india-monsooned-malabar',
+    recept: 'Espresso, ratio 1:2. Doseer 0,5 tot 1 g lager dan normaal en maal fijner dan gemiddeld.', foto: 'img/legacy.jpg', shop: SHOP + '/products/india-monsooned-malabar',
   },
 ];
 
