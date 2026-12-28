@@ -1,4 +1,4 @@
-import { APPARATUUR, KOFFIES, METHODES } from './koffies.js';
+import { APPARATUUR, KOFFIES, METHODES, SHOP } from './koffies.js';
 import {
   LIMIETEN, advies, dagSleutel, dagenSindsBranden, diff, getal, legeStaat, normaliseer, parseGetal, parseTijd,
   ratio, releaseSleutel, tijd, velden, voegSamen, vorigeZetting,
@@ -125,7 +125,7 @@ function accountBlok() {
     return h`<section class="stapel"><h2 class="h3">Je account</h2>
       <p>${s ? FOUTEN.verlopen : 'Log in met je account van de webshop. Dan staat je logboek ook in je account en op je andere toestellen. Zonder account werkt alles gewoon door.'}</p>
       <div class="acties">${inloggen}${s && h`<button type="button" class="btn btn-ghost" data-doe="loguit">Uitloggen</button>`}</div>
-      <p class="hulp">We bewaren je zettingen, koffies en apparatuur bij je klantgegevens in de webshop. Je kunt ze daar altijd weer uit verwijderen.</p></section>`;
+      <p class="hulp">We bewaren je zettingen, koffies en apparatuur bij je klantgegevens in de webshop. Je kunt ze daar altijd weer uit verwijderen. <a href="${SHOP}/pages/privacy-zetlogboek" target="_blank" rel="noopener">Lees hoe we met je gegevens omgaan</a></p></section>`;
   }
   return h`<section class="stapel"><h2 class="h3">Je account</h2>
     <p>Ingelogd${s.email && ` als ${s.email}`}.</p>
