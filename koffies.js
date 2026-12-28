@@ -18,7 +18,7 @@ export const KOFFIES = [
   },
   {
     id: 'legacy', naam: 'LEGACY', land: 'India', herkomst: 'Monsooned Malabar',
-    smaak: 'Krachtig en kruidig, met een zware body en een romige afdronk. Weinig zuren.', zetmethodes: null, methode: 'espresso',
+    smaak: 'Krachtig en kruidig, met een zware body en een romige afdronk. Weinig zuren.', zetmethodes: 'espresso · percolator', methode: 'espresso',
     recept: null, foto: 'img/legacy.jpg', shop: SHOP + '/products/india-monsooned-malabar',
   },
 ];
