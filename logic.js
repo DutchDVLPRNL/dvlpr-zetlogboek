@@ -65,10 +65,12 @@ export function advies(shot) {
   return { kop: 'Maal iets grover.', tekst: 'Te bitter betekent meestal te veel extractie. Grover malen haalt er minder uit. Houd de rest gelijk.' };
 }
 
+export const metWater = (methode) => METHODES.some((m) => m.id === methode && m.water);
+
 export function velden(shot) {
   return [
     ['dosis', shot.dosis == null ? '' : getal(shot.dosis) + ' g'],
-    [shot.methode === 'filter' ? 'water' : 'opbrengst', shot.opbrengst == null ? '' : getal(shot.opbrengst) + ' g'],
+    [metWater(shot.methode) ? 'water' : 'opbrengst', shot.opbrengst == null ? '' : getal(shot.opbrengst) + ' g'],
     ['tijd', tijd(shot.tijd)],
     ['maalstand', shot.maalstand || ''],
     ['temperatuur', shot.temp == null ? '' : getal(shot.temp) + ' °C'],

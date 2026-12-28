@@ -35,9 +35,11 @@ export const APPARATUUR = {
   },
 };
 
+// water: je weegt het water dat je erin doet, niet wat er in de kop komt. Id's niet wijzigen.
 export const METHODES = [
   { id: 'espresso', naam: 'espresso' },
   { id: 'lungo', naam: 'lungo' },
   { id: 'americano', naam: 'americano' },
-  { id: 'filter', naam: 'filter' },
+  { id: 'filter', naam: 'filter', water: true },
+  { id: 'percolator', naam: 'percolator', water: true },
 ];

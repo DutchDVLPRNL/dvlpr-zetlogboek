@@ -1,6 +1,6 @@
 import { APPARATUUR, KOFFIES, METHODES, SHOP } from './koffies.js';
 import {
-  LIMIETEN, advies, dagSleutel, dagenSindsBranden, diff, getal, legeStaat, normaliseer, parseGetal, parseTijd,
+  LIMIETEN, advies, dagSleutel, dagenSindsBranden, diff, getal, legeStaat, metWater, normaliseer, parseGetal, parseTijd,
   ratio, releaseSleutel, tijd, velden, voegSamen, vorigeZetting,
 } from './logic.js';
 import { LOGIN_OPEN, kanInloggen, login, loguit, rondLoginAf, sessie, synchroniseer, wisUitAccount } from './account.js';
@@ -194,7 +194,7 @@ function vulVoorin(c) {
   const zelfdeMolen = opVolgorde().find((s) => s.koffie === w.koffie && s.methode === w.methode && (s.molen || '') === w.molen);
   oud.maalstand = zelfdeMolen?.maalstand;
   for (const veld of VOORINVUL) if (!c.aangeraakt.includes(veld)) w[veld] = oud[veld] || '';
-  if (!c.aangeraakt.includes('opbrengst')) w.opbrengst = w.methode === 'filter' ? oud.opbrengst || '' : '';
+  if (!c.aangeraakt.includes('opbrengst')) w.opbrengst = metWater(w.methode) ? oud.opbrengst || '' : '';
 }
 
 /* ---------- Schermen ---------- */
@@ -316,7 +316,7 @@ function schermFormulier(bewerk) {
         <button type="button" class="btn btn-ghost" data-doe="timer-nul">Op nul</button>
       </div></div>`}
     <div class="paar">
-      ${invoer('opbrengst', w.methode === 'filter' ? 'Water' : 'In de kop', 'g', w.opbrengst, cijfers)}
+      ${invoer('opbrengst', metWater(w.methode) ? 'Water' : 'In de kop', 'g', w.opbrengst, cijfers)}
       ${invoer('tijd', 'Tijd', 's', w.tijd, h`placeholder="28 of 3:10"`)}
     </div>
     <p id="hulp-americano" class="hulp"${w.methode !== 'americano' && h` hidden`}>Weeg de espresso, zonder het water dat je toevoegt.</p>
@@ -485,7 +485,7 @@ function werkFormulierBij() {
   const f = formulier();
   const w = Object.fromEntries(new FormData(f));
   document.getElementById('ratio').textContent = ratio(parseGetal(w.dosis), parseGetal(w.opbrengst)) || '–';
-  f.querySelector('label[for="f-opbrengst"]').textContent = w.methode === 'filter' ? 'Water' : 'In de kop';
+  f.querySelector('label[for="f-opbrengst"]').textContent = metWater(w.methode) ? 'Water' : 'In de kop';
   document.getElementById('hulp-americano').hidden = w.methode !== 'americano';
 }
 
@@ -601,7 +601,7 @@ const acties = {
     const { koffie: k, methode, dosis, maalstand, temp, opbrengst, machine, molen } = naarWaarden(zetting(id));
     wisConcept();
     concept = {
-      waarden: { koffie: k, methode, machine, molen, dosis, maalstand, temp, opbrengst: methode === 'filter' ? opbrengst : '' },
+      waarden: { koffie: k, methode, machine, molen, dosis, maalstand, temp, opbrengst: metWater(methode) ? opbrengst : '' },
       aangeraakt: [],
     };
     bewaarConcept();
