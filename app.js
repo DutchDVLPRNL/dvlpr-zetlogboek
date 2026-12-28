@@ -3,7 +3,7 @@ import {
   LIMIETEN, advies, dagSleutel, dagenSindsBranden, diff, getal, legeStaat, metWater, normaliseer, parseGetal, parseTijd,
   ratio, releaseSleutel, tijd, velden, voegSamen, vorigeZetting,
 } from './logic.js';
-import { LOGIN_OPEN, kanInloggen, login, loguit, rondLoginAf, sessie, synchroniseer, wisUitAccount } from './account.js';
+import { LOGIN_OPEN, ZONDER_ACCOUNT, kanInloggen, login, loguit, rondLoginAf, sessie, synchroniseer, wisUitAccount, zetToestemming } from './account.js';
 import { bewaar, bijWijzigingElders, laad, nieuwId, vasteIds, wisBasis } from './opslag.js';
 
 const scherm = document.getElementById('scherm');
@@ -117,15 +117,38 @@ function syncTekst() {
   return sync.tijd ? `Bijgewerkt om ${klok(sync.tijd)}.` : 'Nog niet bijgewerkt.';
 }
 
+// Wie ooit inlogde mag doorloggen, ook offline of als de sessie verlopen is.
+const nogVrij = () => (LOGIN_OPEN && !sessie() ? Math.max(0, ZONDER_ACCOUNT - staat.shots.length) : Infinity);
+
+const TOESTEMMING = {
+  mail: 'Stuur mij tips en aanbiedingen per e-mail.',
+  persoonlijk: 'Gebruik mijn logboek voor persoonlijke tips en aanbiedingen.',
+};
+let wensen = { mail: false, persoonlijk: false }; // aangevinkt voor het inloggen, nooit vooraf ingevuld
+
+const vinkjes = (aan) => h`<div class="vinkjes">${Object.entries(TOESTEMMING).map(([soort, tekst]) =>
+  h`<label class="vinkje"><input type="checkbox" data-toestemming="${soort}"${aan[soort] && h` checked`}><span>${tekst}</span></label>`)}</div>`;
+const privacyLink = h`<a href="${SHOP}/pages/privacy-zetlogboek" target="_blank" rel="noopener">Lees hoe we met je gegevens omgaan</a>`;
+const inlogKnop = (tekst) => h`<button type="button" class="btn btn-primary" data-doe="login"${!kanInloggen() && h` disabled`}>${tekst}</button>`;
+
+function schermAanmelden() {
+  return h`<h1 class="h2" tabindex="-1">Meld je aan om verder te loggen</h1>
+    <p class="lead">Je hebt ${staat.shots.length} zettingen gelogd. Met een gratis account log je verder. Je zettingen gaan mee en staan dan op al je toestellen.</p>
+    <section class="stapel">${vinkjes(wensen)}
+      <p class="hulp">Dit is niet verplicht. Je kunt het altijd weer uitzetten onder Meer.</p>
+      <div class="acties">${inlogKnop('Aanmelden of inloggen')}<a class="btn btn-ghost" href="#/">Naar je logboek</a></div>
+      <p class="hulp">We bewaren je zettingen, koffies en apparatuur bij je klantgegevens in de webshop. ${privacyLink}</p></section>`;
+}
+
 function accountBlok() {
   if (!toonAccount()) return '';
   const s = sessie();
-  const inloggen = h`<button type="button" class="btn btn-primary" data-doe="login"${!kanInloggen() && h` disabled`}>Inloggen</button>`;
   if (!s || s.verlopen) {
     return h`<section class="stapel"><h2 class="h3">Je account</h2>
-      <p>${s ? FOUTEN.verlopen : 'Log in met je account van de webshop. Dan staat je logboek ook in je account en op je andere toestellen. Zonder account werkt alles gewoon door.'}</p>
-      <div class="acties">${inloggen}${s && h`<button type="button" class="btn btn-ghost" data-doe="loguit">Uitloggen</button>`}</div>
-      <p class="hulp">We bewaren je zettingen, koffies en apparatuur bij je klantgegevens in de webshop. Je kunt ze daar altijd weer uit verwijderen. <a href="${SHOP}/pages/privacy-zetlogboek" target="_blank" rel="noopener">Lees hoe we met je gegevens omgaan</a></p></section>`;
+      <p>${s ? FOUTEN.verlopen : 'Log in met je account van de webshop. Dan staat je logboek ook in je account en op je andere toestellen. Zonder account kun je ' + ZONDER_ACCOUNT + ' zettingen loggen.'}</p>
+      ${!s && vinkjes(wensen)}
+      <div class="acties">${inlogKnop('Inloggen')}${s && h`<button type="button" class="btn btn-ghost" data-doe="loguit">Uitloggen</button>`}</div>
+      <p class="hulp">We bewaren je zettingen, koffies en apparatuur bij je klantgegevens in de webshop. Je kunt ze daar altijd weer uit verwijderen. ${privacyLink}</p></section>`;
   }
   return h`<section class="stapel"><h2 class="h3">Je account</h2>
     <p>Ingelogd${s.email && ` als ${s.email}`}.</p>
@@ -134,7 +157,8 @@ function accountBlok() {
       ? h`<button type="button" class="btn btn-primary" data-doe="account-vervang">Logboek van dit account openen</button>`
       : h`<button type="button" class="btn btn-primary" data-doe="synchroniseer">Nu bijwerken</button>`}
       <button type="button" class="btn btn-ghost" data-doe="loguit">Uitloggen</button>
-      ${sync.fout !== 'ander' && h`<button type="button" class="btn btn-ghost" data-doe="account-wis">Uit account verwijderen</button>`}</div></section>`;
+      ${sync.fout !== 'ander' && h`<button type="button" class="btn btn-ghost" data-doe="account-wis">Uit account verwijderen</button>`}</div>
+    ${vinkjes(s)}</section>`;
 }
 
 /* ---------- Concept: het formulier overleeft wisselen van scherm ---------- */
@@ -287,6 +311,7 @@ function schermApparatuur() {
 }
 
 function schermFormulier(bewerk) {
+  if (!bewerk && !nogVrij()) return schermAanmelden();
   if (!bewerk && !concept) concept = nieuwConcept();
   if (!bewerk && !koffie(concept.waarden.koffie)) concept = nieuwConcept();
   if (!bewerk) {
@@ -299,6 +324,7 @@ function schermFormulier(bewerk) {
   const koffies = alleKoffies().filter((k) => !k.op || k.id === w.koffie);
   const cijfers = h`inputmode="decimal"`;
   return h`<h1 class="h2" tabindex="-1">${bewerk ? 'Zetting aanpassen' : 'Nieuwe zetting'}</h1>
+  ${!bewerk && nogVrij() < Infinity && h`<p class="hulp">Nog ${nogVrij()} ${nogVrij() === 1 ? 'zetting' : 'zettingen'} zonder account.</p>`}
   <form id="formulier" class="formulier" novalidate data-bewerk="${bewerk?.id || ''}">
     <fieldset><legend>Koffie</legend>${keuze('koffie', koffies.map((k) => [k.id, k.naam]), w.koffie)}</fieldset>
     <fieldset><legend>Methode</legend>${keuze('methode', METHODES.map((m) => [m.id, m.naam]), w.methode)}</fieldset>
@@ -554,6 +580,7 @@ function bewaarZetting(f) {
   const nu = Date.now();
   const oud = zetting(f.dataset.bewerk);
   if (f.dataset.bewerk && !oud) { ga('#/'); return; }
+  if (!oud && !nogVrij()) { toon(); return; } // in een ander tabblad vol gelogd of uitgelogd
   const branddatum = oud && oud.koffie === gegevens.koffie ? oud.branddatum : staat.branddata[gegevens.koffie] || null;
   const s = { ...(oud || { id: nieuwId(), moment: nu }), ...gegevens, branddatum, gewijzigd: nu };
   const gelukt = wijzig((st) => {
@@ -663,7 +690,7 @@ const acties = {
       doe: () => { wijzig((st) => { st.apparaten = [...st.apparaten.filter((x) => x.id !== id), a]; }); toon(); },
     });
   },
-  login() { login().catch(() => meld('Inloggen lukt niet. Probeer het later opnieuw.')); },
+  login() { login(location.hash === '#/nieuw' ? '#/nieuw' : '', wensen).catch(() => meld('Inloggen lukt niet. Probeer het later opnieuw.')); },
   synchroniseer() { doeSync(); },
   async loguit() {
     if (sync.fout !== 'ander') await doeSync();
@@ -671,7 +698,7 @@ const acties = {
     if (!loguit()) { toon(); meld('Je bent uitgelogd. Je logboek staat nog op dit toestel.'); }
   },
   async 'account-wis'() {
-    if (!confirm('Je logboek uit je account verwijderen? Op dit toestel blijft het staan. Daarna word je uitgelogd.')) return;
+    if (!confirm('Je logboek uit je account verwijderen? Op dit toestel blijft het staan. Daarna word je uitgelogd. Wil je verder loggen, dan moet je je opnieuw aanmelden.')) return;
     clearTimeout(syncKlok);
     if (sync.bezig) { meld('Je logboek wordt nog bijgewerkt. Probeer het zo opnieuw.'); return; }
     try { await wisUitAccount(); } catch (e) { meld(FOUTEN[e.soort] || FOUTEN.mislukt); return; }
@@ -719,6 +746,21 @@ async function importeer(invoerVeld) {
   }
 }
 
+async function wijzigToestemming(vak) {
+  const { toestemming: soort } = vak.dataset;
+  const aan = vak.checked;
+  if (!sessie() || sessie().verlopen) { wensen[soort] = aan; return; }
+  vak.disabled = true;
+  try {
+    const bevestigen = await zetToestemming(soort, aan);
+    meld(bevestigen ? 'Bevestig je aanmelding via de e-mail die je krijgt.' : aan ? 'Toestemming opgeslagen.' : 'Toestemming ingetrokken.');
+  } catch (e) {
+    vak.checked = !aan;
+    meld(e.soort === 'offline' ? 'Je bent offline. Er is niets gewijzigd.' : 'Opslaan lukt niet. Er is niets gewijzigd.');
+  }
+  vak.disabled = false;
+}
+
 /* ---------- Gebeurtenissen ---------- */
 
 scherm.addEventListener('click', (e) => {
@@ -745,6 +787,7 @@ scherm.addEventListener('input', (e) => {
 
 scherm.addEventListener('change', (e) => {
   if (e.target.id === 'importeer') importeer(e.target);
+  if (e.target.dataset.toestemming) wijzigToestemming(e.target);
   if (e.target.id === 'branddatum') {
     const { value, dataset, max } = e.target;
     if (value > max) { document.getElementById('brand-hulp').textContent = 'Deze datum ligt in de toekomst. Kies de datum op de zak.'; return; }
@@ -784,9 +827,20 @@ document.addEventListener('visibilitychange', () => {
 });
 
 toon();
-rondLoginAf().then((gelukt) => {
-  if (gelukt !== null) toon();
-  if (gelukt === false) meld('Inloggen is niet gelukt. Probeer het opnieuw.');
-  if (sessie() && !sessie().verlopen) doeSync();
+rondLoginAf().then(async (gewenst) => {
+  if (gewenst !== null) toon();
+  if (gewenst === false) meld('Inloggen is niet gelukt. Probeer het opnieuw.');
+  if (!sessie() || sessie().verlopen) return;
+  await doeSync();
+  if (!gewenst) return;
+  if (sync.fout) meld(FOUTEN[sync.fout]);
+  try {
+    let bevestigen = false;
+    for (const soort of Object.keys(TOESTEMMING)) if (gewenst[soort]) bevestigen = await zetToestemming(soort, true) || bevestigen;
+    if (bevestigen) meld('Bevestig je aanmelding via de e-mail die je krijgt.');
+  } catch {
+    meld('Je toestemming is niet opgeslagen. Je kunt die geven onder Meer.');
+  }
+  ververs();
 });
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});

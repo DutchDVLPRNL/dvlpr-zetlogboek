@@ -5,12 +5,16 @@ import { bewaarBasis, laad, leesBasis, vasteIds, wisBasis } from './opslag.js';
 
 // true: iedereen ziet het inlogblok. Op false is het alleen te zien na het openen van #/proef.
 export const LOGIN_OPEN = true;
+// Zoveel zettingen kun je loggen zonder account. Daarna moet je je aanmelden. Bekijken en aanpassen kan altijd.
+export const ZONDER_ACCOUNT = 3;
 
 const ADRES = 'https://logboek.dvlprcoffee.nl/';
 const CLIENT = '56e33560-e8f8-4db6-88e3-7df889a324a2'; // openbaar, geen geheim
 const AUTH = 'https://account.dvlprcoffee.nl/authentication';
 const API = 'https://account.dvlprcoffee.nl/customer/api/2026-10/graphql';
 const VELD = { namespace: 'zetlogboek', key: 'logboek' };
+// Toestemming om het logboek te gebruiken voor persoonlijke tips en aanbiedingen: de datum waarop die gegeven is.
+const PERSOONLIJK = { namespace: 'zetlogboek', key: 'persoonlijk' };
 const MAX_BYTES = 128 * 1024; // grens van Shopify voor een json-veld
 
 const SESSIE = 'dvlpr-zetlogboek-account';
@@ -49,8 +53,9 @@ async function vraagToken(velden) {
   return { access: t.access_token, refresh: t.refresh_token, idToken: t.id_token, tot: Date.now() + t.expires_in * 1000 };
 }
 
-export async function login() {
-  const poging = { verifier: willekeurig(), state: willekeurig(), nonce: willekeurig() };
+// terug: het scherm na het inloggen. wensen: aangevinkte toestemmingen, { mail, persoonlijk }.
+export async function login(terug, wensen) {
+  const poging = { terug, wensen, verifier: willekeurig(), state: willekeurig(), nonce: willekeurig() };
   localStorage.setItem(LOGIN, JSON.stringify(poging));
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(poging.verifier));
   location.assign(`${AUTH}/oauth/authorize?` + new URLSearchParams({
@@ -59,7 +64,7 @@ export async function login() {
   }));
 }
 
-// Komen we net terug van de inlogpagina? Geeft null (nee), true (ingelogd) of false (mislukt).
+// Komen we net terug van de inlogpagina? Geeft null (nee), false (mislukt) of de aangevinkte wensen.
 export async function rondLoginAf() {
   const p = new URLSearchParams(location.search);
   if (!p.has('state') || !(p.has('code') || p.has('error'))) return null;
@@ -72,7 +77,8 @@ export async function rondLoginAf() {
     const c = claims(s.idToken);
     if (c.nonce !== poging.nonce) return false;
     bewaarSessie({ ...s, email: c.email || '' });
-    return true;
+    if (poging.terug) history.replaceState(null, '', location.pathname + poging.terug);
+    return poging.wensen || {};
   } catch {
     return false;
   }
@@ -116,11 +122,15 @@ async function api(query, variables = {}, nogEens = true) {
 }
 
 const LEES = `query($namespace: String!, $key: String!) {
-  customer { id emailAddress { emailAddress } metafield(namespace: $namespace, key: $key) { value compareDigest updatedAt } } }`;
+  customer { id emailAddress { emailAddress marketingState } metafield(namespace: $namespace, key: $key) { value compareDigest updatedAt }
+    persoonlijk: metafield(namespace: "${PERSOONLIJK.namespace}", key: "${PERSOONLIJK.key}") { value } } }`;
 const SCHRIJF = `mutation($metafields: [MetafieldsSetInput!]!) {
   metafieldsSet(metafields: $metafields) { metafields { updatedAt } userErrors { code message } } }`;
 const WIS = `mutation($metafields: [MetafieldIdentifierInput!]!) {
   metafieldsDelete(metafields: $metafields) { deletedMetafields { key } userErrors { code message } } }`;
+
+const MAIL = (doe) => `mutation { uit: customerEmailMarketing${doe} { emailAddress { marketingState } userErrors { code message } } }`;
+const wilMail = (state) => state === 'SUBSCRIBED' || state === 'PENDING';
 
 // Eén tabblad tegelijk, anders verlengen twee tabbladen dezelfde sessie.
 const omBeurten = (fn) => (navigator.locks ? navigator.locks.request('dvlpr-zetlogboek', fn) : fn());
@@ -148,7 +158,11 @@ export const synchroniseer = (pas) => omBeurten(async () => {
     if (poging) await new Promise((r) => setTimeout(r, poging * 1500));
     const { customer: c } = await api(LEES, VELD);
     const s = sessie(); // kan intussen uitgelogd zijn
-    if (s?.access && c.emailAddress?.emailAddress) bewaarSessie({ ...s, email: c.emailAddress.emailAddress });
+    if (s?.access) {
+      // Net gewijzigde toestemming niet terugdraaien met een oud antwoord.
+      const vers = Date.now() - (s.wensenOp || 0) < 60000;
+      bewaarSessie({ ...s, email: c.emailAddress?.emailAddress || s.email, ...(!vers && { mail: wilMail(c.emailAddress?.marketingState), persoonlijk: !!c.persoonlijk }) });
+    }
     const hier = normaliseer(laad(), vasteIds);
     const basis = leesBasis(); // na laad(): die gooit de basis weg als het logboek onleesbaar is
     if (basis && basis.klant !== c.id) throw new AccountFout('ander');
@@ -184,9 +198,33 @@ export const synchroniseer = (pas) => omBeurten(async () => {
 // Haalt het logboek uit het account. Op dit toestel blijft het staan.
 export const wisUitAccount = () => omBeurten(async () => {
   const { customer: c } = await api(LEES, VELD);
-  if (c.metafield) {
-    const { metafieldsDelete: uit } = await api(WIS, { metafields: [{ ownerId: c.id, ...VELD }] });
+  const weg = [c.metafield && VELD, c.persoonlijk && PERSOONLIJK].filter(Boolean);
+  if (weg.length) {
+    const { metafieldsDelete: uit } = await api(WIS, { metafields: weg.map((v) => ({ ownerId: c.id, ...v })) });
     if (uit.userErrors.length) throw new AccountFout('mislukt', uit.userErrors[0].message);
   }
   wisBasis();
+});
+
+// Legt toestemming vast bij de klant in Shopify, of trekt die in. Geeft true als de klant nog moet bevestigen per e-mail.
+export const zetToestemming = (soort, aan) => omBeurten(async () => {
+  let bevestigen = false;
+  if (soort === 'mail') {
+    const { uit } = await api(MAIL(aan ? 'Subscribe' : 'Unsubscribe'));
+    const [f] = uit.userErrors;
+    if (f && !(aan && f.code === 'CUSTOMER_ALREADY_SUBSCRIBED')) throw new AccountFout('mislukt', f.message);
+    bevestigen = uit.emailAddress?.marketingState === 'PENDING';
+  } else {
+    const { customer: c } = await api(LEES, VELD);
+    const veld = { ownerId: c.id, ...PERSOONLIJK };
+    if (aan !== !!c.persoonlijk) {
+      const r = aan
+        ? (await api(SCHRIJF, { metafields: [{ ...veld, type: 'date_time', value: new Date().toISOString() }] })).metafieldsSet
+        : (await api(WIS, { metafields: [veld] })).metafieldsDelete;
+      if (r.userErrors.length) throw new AccountFout('mislukt', r.userErrors[0].message);
+    }
+  }
+  const s = sessie();
+  if (s?.access) bewaarSessie({ ...s, [soort]: aan, wensenOp: Date.now() });
+  return bevestigen;
 });
