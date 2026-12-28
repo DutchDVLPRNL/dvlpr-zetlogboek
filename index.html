@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Zetlogboek · DVLPR. Coffee</title>
+<meta name="description" content="Log je zettingen, proef het verschil en bewaar je beste recept per koffie.">
+<meta name="theme-color" content="#14110F">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="img/icon-192.png">
+<link rel="apple-touch-icon" href="img/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-title" content="Zetlogboek">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap">
+<link rel="stylesheet" href="dvlpr-base.css">
+<link rel="stylesheet" href="app.css">
+</head>
+<body class="dv t-dark">
+<header class="kop">
+  <a href="#/" class="logo" aria-label="DVLPR. Coffee zetlogboek"><img class="mark" src="img/beeldmerk-oat.png" alt=""><span>DVLPR<span class="dot">.</span> Coffee</span></a>
+  <a class="naar-shop" href="https://www.dvlprcoffee.nl">Webshop</a>
+  <nav class="menu" aria-label="Hoofdmenu">
+    <a href="#/" data-menu="log">Logboek</a>
+    <a href="#/nieuw" data-menu="nieuw" class="menu-nieuw">Nieuwe zetting</a>
+    <a href="#/koffies" data-menu="koffies">Koffies</a>
+    <a href="#/backup" data-menu="backup">Meer</a>
+  </nav>
+</header>
+<main id="scherm" class="scherm"><noscript>Zet JavaScript aan om het zetlogboek te gebruiken.</noscript></main>
+<div id="melding" class="melding" role="status" aria-live="polite"></div>
+<script type="module" src="app.js"></script>
+</body>
+</html>
