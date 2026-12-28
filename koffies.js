@@ -10,12 +10,12 @@ export const KOFFIES = [
     id: 'frontend', naam: 'FRONTEND', land: 'Guatemala', herkomst: 'Yulchen, Huehuetenango',
     smaak: 'Zoet, met chocolade en honing. Licht en schoon.',
     zetmethodes: 'filter · lungo · americano', methode: 'filter',
-    recept: null, foto: 'img/frontend.jpg', shop: SHOP + '/products/guatemala-yulchen',
+    recept: 'Espresso, ratio 1:2,5. Normale dosering, gemiddelde maalgraad. Filter: 18 g koffie op 290 g water in circa 3:00.', foto: 'img/frontend.jpg', shop: SHOP + '/products/guatemala-yulchen',
   },
   {
     id: 'source', naam: 'SOURCE', land: 'Peru', herkomst: 'Toterani, Chanchamayo',
     smaak: 'Pure chocolade, karamel en subtiele kruiden. Zoet en gebalanceerd, met een zachte afdronk.', zetmethodes: 'espresso · cappuccino · flat white', methode: 'espresso',
-    recept: null, foto: 'img/source.jpg', shop: SHOP + '/products/peru-toterani',
+    recept: 'Espresso, ratio 1:2. Normale dosering, gemiddelde maalgraad.', foto: 'img/source.jpg', shop: SHOP + '/products/peru-toterani',
   },
   {
     id: 'legacy', naam: 'LEGACY', land: 'India', herkomst: 'Monsooned Malabar',

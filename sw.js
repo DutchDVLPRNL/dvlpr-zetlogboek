@@ -1,5 +1,5 @@
 // Verhoog VERSIE bij elke wijziging aan de app. Anders blijven bezoekers de oude versie zien.
-const VERSIE = 'zetlogboek-13';
+const VERSIE = 'zetlogboek-14';
 const BESTANDEN = [
   './', 'app.js', 'account.js', 'app.css', 'dvlpr-base.css', 'fonts.css', 'koffies.js', 'logic.js', 'opslag.js', 'manifest.webmanifest',
   'font-inter.woff2', 'font-space-grotesk.woff2', 'font-jetbrains-mono.woff2',
