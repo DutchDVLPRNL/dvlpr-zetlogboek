@@ -125,7 +125,8 @@ export function normaliseer(ruw, vasteIds) {
     if (!a || !isId(a.id) || alleApparaatIds.has(a.id) || !Object.hasOwn(APPARATUUR, a.soort) || !tekst(a.naam, 60)) continue;
     alleApparaatIds.add(a.id);
     apparaatIds.add(`${a.soort} ${a.id}`);
-    uit.apparaten.push({ id: a.id, soort: a.soort, naam: tekst(a.naam, 60), type: Object.hasOwn(APPARATUUR[a.soort].types, a.type) ? a.type : 'anders', weg: a.weg === true });
+    const type = a.type === 'halfautomaat' ? 'piston' : a.type; // Halfautomaat bestaat niet meer: dat is nu Espressomachine
+    uit.apparaten.push({ id: a.id, soort: a.soort, naam: tekst(a.naam, 60), type: Object.hasOwn(APPARATUUR[a.soort].types, type) ? type : 'anders', weg: a.weg === true });
   }
   const shotIds = new Set();
   for (const s of ruw.shots) {
