@@ -127,3 +127,5 @@ textarea{display:block;width:100%;padding:14px;background:var(--roast);border:1p
 .vinkjes{display:grid;gap:var(--s1)}
 .vinkje{display:flex;align-items:center;gap:12px;min-height:48px;cursor:pointer}
 .vinkje input{flex:none;width:24px;height:24px;margin:0;accent-color:var(--crema)}
+.apparaat-erbij{margin-top:var(--s1)}
+.nieuw-apparaat{display:flex;flex-direction:column;gap:var(--s2);margin-top:var(--s2);padding:var(--s2);border:1px solid var(--bean);border-radius:var(--r-chip)}

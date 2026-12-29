@@ -286,9 +286,19 @@ const actief = (soort) => staat.apparaten.filter((a) => a.soort === soort && !a.
 
 function apparaatKeuze(soort, gekozen) {
   const opties = staat.apparaten.filter((a) => a.soort === soort && (!a.weg || a.id === gekozen));
-  if (!opties.length) return '';
-  return h`<fieldset><legend>${APPARATUUR[soort].naam}</legend>${keuze(soort, [...opties.map((a) => [a.id, a.naam]), ['', 'geen']], gekozen || '')}</fieldset>`;
+  const { naam } = APPARATUUR[soort];
+  return h`<fieldset id="keuze-${soort}"><legend>${naam}</legend>
+    ${opties.length > 0 && keuze(soort, [...opties.map((a) => [a.id, a.naam]), ['', 'geen']], gekozen || '')}
+    <button type="button" class="btn btn-ghost btn-sm apparaat-erbij" data-doe="apparaat-open" data-id="${soort}" aria-expanded="false" aria-controls="nieuw-${soort}">${opties.length ? `Andere ${naam.toLowerCase()}` : naam} toevoegen</button>
+    <div id="nieuw-${soort}" class="nieuw-apparaat" data-soort="${soort}" hidden>
+      ${typeKeuze(soort)}
+      ${invoer(`nieuw-${soort}`, 'Merk en model', '', '', h`maxlength="60"`)}
+      <div class="acties"><button type="button" class="btn btn-primary btn-sm" data-doe="apparaat-nieuw" data-id="${soort}">Toevoegen</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-doe="apparaat-open" data-id="${soort}">Annuleren</button></div>
+    </div></fieldset>`;
 }
+
+const typeKeuze = (soort) => h`<div class="veld"><label for="type-${soort}">Type</label><div class="invoer"><select id="type-${soort}" name="type">${Object.entries(APPARATUUR[soort].types).map(([v, label]) => h`<option value="${v}">${label}</option>`)}</select></div></div>`;
 
 function apparaatBlok(soort) {
   const { naam, types } = APPARATUUR[soort];
@@ -297,7 +307,7 @@ function apparaatBlok(soort) {
     ${lijstje.length > 0 && h`<ul class="commits">${lijstje.map((a) => h`<li class="apparaat"><span><strong>${a.naam}</strong><br><span class="muted">${types[a.type]}</span></span>
       <button type="button" class="btn btn-ghost btn-sm" data-doe="apparaat-weg" data-id="${a.id}" aria-label="${a.naam} verwijderen">Verwijderen</button></li>`)}</ul>`}
     <form class="formulier" data-apparaat="${soort}" novalidate>
-      <div class="veld"><label for="type-${soort}">Type</label><div class="invoer"><select id="type-${soort}" name="type">${Object.entries(types).map(([v, label]) => h`<option value="${v}">${label}</option>`)}</select></div></div>
+      ${typeKeuze(soort)}
       ${invoer(soort, 'Merk en model', '', '', h`maxlength="60"`)}
       <button class="btn btn-ghost">${naam} toevoegen</button>
     </form></section>`;
@@ -330,7 +340,6 @@ function schermFormulier(bewerk) {
     <fieldset><legend>Methode</legend>${keuze('methode', METHODES.map((m) => [m.id, m.naam]), w.methode)}</fieldset>
     ${apparaatKeuze('machine', w.machine)}
     ${apparaatKeuze('molen', w.molen)}
-    ${(!actief('machine').length || !actief('molen').length) && h`<a class="btn btn-ghost btn-sm naar-apparatuur" href="#/apparatuur">${actief('machine').length ? 'Koffiemolen' : actief('molen').length ? 'Koffiemachine' : 'Machine en molen'} toevoegen</a>`}
     <div class="paar">
       ${invoer('dosis', 'Dosis', 'g', w.dosis, cijfers)}
       ${invoer('maalstand', 'Maalstand', '', w.maalstand, h`maxlength="20"`)}
@@ -575,6 +584,10 @@ function leesFormulier(f) {
 
 function bewaarZetting(f) {
   if (!f.dataset.bewerk && stopwatch.start) acties.timer();
+  // Wel ingevuld maar niet op Toevoegen gedrukt: neem de nieuwe apparatuur toch mee.
+  for (const soort of ['machine', 'molen']) {
+    if (document.getElementById(`f-nieuw-${soort}`).value.trim() && !acties['apparaat-nieuw'](soort)) return;
+  }
   const gegevens = leesFormulier(f);
   if (!gegevens) return;
   const nu = Date.now();
@@ -675,6 +688,32 @@ const acties = {
     ga('#/koffies');
     meld(`${k.naam} verwijderd.`, { label: 'Terugzetten', doe: () => { wijzig((st) => st.koffies.push(k)); toon(); } });
   },
+  'apparaat-open'(soort) {
+    const blok = document.getElementById(`nieuw-${soort}`);
+    const knop = document.querySelector(`#keuze-${soort} .apparaat-erbij`);
+    const open = blok.hidden;
+    blok.hidden = !open;
+    knop.hidden = open;
+    knop.setAttribute('aria-expanded', open);
+    if (open) { document.getElementById(`type-${soort}`).focus(); return; }
+    document.getElementById(`f-nieuw-${soort}`).value = '';
+    fout(`nieuw-${soort}`, '');
+    knop.focus();
+  },
+  // Voegt apparatuur toe vanuit het zetformulier en kiest die meteen. De rest van het formulier blijft staan.
+  'apparaat-nieuw'(soort) {
+    const veld = document.getElementById(`f-nieuw-${soort}`);
+    const naam = veld.value.trim();
+    if (!naam) { fout(`nieuw-${soort}`, 'Vul het merk en model in.'); veld.focus(); return false; }
+    const a = { id: nieuwId(), soort, naam, type: document.getElementById(`type-${soort}`).value, weg: false };
+    if (!wijzig((st) => st.apparaten.push(a))) return false;
+    document.getElementById(`keuze-${soort}`).outerHTML = apparaatKeuze(soort, a.id).s;
+    const gekozen = document.querySelector(`#keuze-${soort} input:checked`);
+    gekozen.dispatchEvent(new Event('input', { bubbles: true }));
+    gekozen.focus();
+    meld(`${naam} toegevoegd.`);
+    return true;
+  },
   'apparaat-weg'(id) {
     const a = staat.apparaten.find((x) => x.id === id);
     const gebruikt = staat.shots.some((s) => s[a.soort] === id);
@@ -772,6 +811,8 @@ scherm.addEventListener('input', (e) => {
   const f = formulier();
   if (!f || !f.contains(e.target)) return;
   const { name, value } = e.target;
+  const nieuw = e.target.closest('.nieuw-apparaat');
+  if (nieuw) { fout(`nieuw-${nieuw.dataset.soort}`, ''); return; }
   if (!f.dataset.bewerk) {
     concept.waarden[name] = value;
     if (!concept.aangeraakt.includes(name)) concept.aangeraakt.push(name);
@@ -783,6 +824,14 @@ scherm.addEventListener('input', (e) => {
   }
   if (document.getElementById(`fout-${name}`)) fout(name, '');
   werkFormulierBij();
+});
+
+// Enter bij nieuwe apparatuur voegt die toe, in plaats van de hele zetting op te slaan.
+scherm.addEventListener('keydown', (e) => {
+  const nieuw = e.target.closest('.nieuw-apparaat');
+  if (e.key !== 'Enter' || !nieuw || e.target.tagName !== 'INPUT') return;
+  e.preventDefault();
+  acties['apparaat-nieuw'](nieuw.dataset.soort);
 });
 
 scherm.addEventListener('change', (e) => {
