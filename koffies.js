@@ -28,7 +28,7 @@ export const KOFFIES = [
 export const APPARATUUR = {
   machine: {
     naam: 'Koffiemachine',
-    types: { halfautomaat: 'Halfautomaat', piston: 'Hendelmachine', volautomaat: 'Volautomaat', filter: 'Filterapparaat', hand: 'Handmatig, zoals V60 of AeroPress', anders: 'Anders' },
+    types: { halfautomaat: 'Halfautomaat', piston: 'Espressomachine', volautomaat: 'Volautomaat', filter: 'Filterapparaat', hand: 'Handmatig, zoals V60 of AeroPress', anders: 'Anders' },
   },
   molen: {
     naam: 'Koffiemolen',
