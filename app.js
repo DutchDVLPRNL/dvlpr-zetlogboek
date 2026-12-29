@@ -57,6 +57,36 @@ function wijzig(fn) {
   return true;
 }
 
+/* ---------- Installeren als app ---------- */
+
+const INSTALLEER_WEG = 'dvlpr-zetlogboek-installeer-weg';
+let installeerbaar = null; // het verzoek van Chrome, alleen als installeren kan en nog niet gebeurd is
+let netGeinstalleerd = false;
+const alsApp = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const kaartWeg = () => { try { return !!localStorage.getItem(INSTALLEER_WEG); } catch { return false; } };
+
+const installeerKnop = h`<button type="button" class="btn btn-primary" data-doe="installeer">Installeren</button>`;
+const INSTALLEER = {
+  log: () => installeerbaar && !kaartWeg() && h`<section class="blok installeer"><h2 class="h3">Zetlogboek als app</h2>
+    <p>Zet het logboek op je beginscherm. Je opent het dan met één tik, ook zonder internet.</p>
+    <div class="acties">${installeerKnop}<button type="button" class="btn btn-ghost" data-doe="installeer-weg">Niet nu</button></div></section>`,
+  meer: () => !alsApp() && !netGeinstalleerd && h`<section class="blok"><h2 class="h3">Zetlogboek als app</h2>
+    ${installeerbaar ? h`<p>Zet het logboek op je beginscherm. Je opent het dan met één tik, ook zonder internet.</p><div class="acties">${installeerKnop}</div>`
+      : h`<p>Op iPhone: open deze pagina in Safari, tik op Deel en kies Zet op beginscherm. Op Android: open het menu van Chrome en kies Toevoegen aan startscherm.</p>
+      <p class="hulp">Op iPhone kan het logboek op je beginscherm los staan van dat in Safari. Zet hem dus eerst op je beginscherm en begin daarna met loggen.</p>`}</section>`,
+};
+
+// Vult alleen de plekken voor de installatieknop, zodat de rest van het scherm blijft staan.
+function toonInstalleer() {
+  for (const plek of scherm.querySelectorAll('[data-installeer]')) {
+    plek.innerHTML = plat(INSTALLEER[plek.dataset.installeer]());
+    plek.hidden = !plek.innerHTML;
+  }
+}
+
+addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installeerbaar = e; toonInstalleer(); });
+addEventListener('appinstalled', () => { installeerbaar = null; netGeinstalleerd = true; toonInstalleer(); meld('Het zetlogboek is geïnstalleerd.'); });
+
 /* ---------- Account ---------- */
 
 const PROEF = 'dvlpr-zetlogboek-proef';
@@ -257,10 +287,12 @@ function schermLog() {
       <a class="btn btn-primary" href="#/nieuw">Log je eerste zetting</a>
     </div>
     <h2 class="comment">// de koffies</h2>
-    ${koffieLijst(KOFFIES)}`;
+    ${koffieLijst(KOFFIES)}
+    <div data-installeer="log" hidden></div>`;
   }
   const releases = shots.filter(isRelease);
   return h`<h1 class="h2" tabindex="-1">Logboek</h1>
+    <div data-installeer="log" hidden></div>
     ${releases.length > 0 && h`<section class="dag"><h2 class="comment">// je releases</h2>
       <ul class="releases">${releases.map((s) => h`<li class="release">
         <a href="#/zetting/${s.id}"><strong>${koffie(s.koffie).naam}</strong> <span class="label">${s.methode}</span>
@@ -454,9 +486,7 @@ function schermBackup() {
     <div class="acties"><button type="button" class="btn btn-primary" data-doe="exporteer"${n === 0 && !staat.koffies.length && !staat.apparaten.length && h` disabled`}>Back-up opslaan</button>
       <label class="btn btn-ghost bestand">Back-up terugzetten<input type="file" id="importeer" accept=".json,application/json"></label></div>
     <p class="hulp">${n} ${n === 1 ? 'zetting' : 'zettingen'} in je logboek. Terugzetten voegt toe wat ontbreekt en laat de rest staan.</p></section>
-    <section class="blok"><h2 class="h3">Op je beginscherm</h2>
-      <p>Op iPhone: open deze pagina in Safari, tik op Deel en kies Zet op beginscherm. Op Android: open het menu van Chrome en kies Toevoegen aan startscherm.</p>
-      <p class="hulp">Op iPhone kan het logboek op je beginscherm los staan van dat in Safari. Zet hem dus eerst op je beginscherm en begin daarna met loggen.</p></section>`;
+    <div data-installeer="meer" hidden></div>`;
 }
 
 const nietGevonden = () => h`<h1 class="h2" tabindex="-1">Niet gevonden</h1><p class="lead">Deze pagina of zetting bestaat niet meer.</p><a class="btn btn-primary" href="#/">Naar je logboek</a>`;
@@ -498,6 +528,7 @@ function toon() {
     if (a.dataset.menu === menu) a.setAttribute('aria-current', 'page');
     else a.removeAttribute('aria-current');
   }
+  toonInstalleer();
   if (document.getElementById('formulier')) werkFormulierBij();
   if (document.getElementById('timer')) toonTimer();
   if (vorigeHash !== null && vorigeHash !== location.hash) {
@@ -614,6 +645,18 @@ function bewaarZetting(f) {
 /* ---------- Acties ---------- */
 
 const acties = {
+  async installeer() {
+    const verzoek = installeerbaar;
+    if (!verzoek) return;
+    installeerbaar = null; // Chrome staat elk verzoek maar één keer toe
+    try { await verzoek.prompt(); await verzoek.userChoice; } catch { /* venster kon niet open */ }
+    toonInstalleer();
+  },
+  'installeer-weg'() {
+    try { localStorage.setItem(INSTALLEER_WEG, '1'); } catch { /* geen opslag beschikbaar */ }
+    toonInstalleer();
+    meld('Installeren kan later nog onder Meer.');
+  },
   timer() {
     if (stopwatch.start) {
       stopwatch = { start: null, verstreken: verstreken() };
